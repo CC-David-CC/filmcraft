@@ -5399,6 +5399,105 @@ fn name_project(p: &mut filmcraft_project::Project, name: String) {
     p.name = name;
 }
 
+pub const ACCOUNT_PROJECT_BYTES: usize = 128 * 1024 * 1024;
+
+fn account_project_name(path: &str) -> Result<String> {
+    if path.len() > 2048
+        || !path.to_ascii_lowercase().ends_with(".fcproj")
+        || path.split('/').any(|part| matches!(part, "" | "." | ".."))
+        || path.chars().any(|ch| ch == '\\' || ch.is_control())
+    {
+        return Err(EngineError::Other("Choose an account-relative .fcproj destination.".into()));
+    }
+    project_name_for(path).ok_or_else(|| EngineError::Other("Choose a FilmCraft project name.".into()))
+}
+
+/// Exact native project awaiting a confirmed write to account storage.
+pub struct PreparedAccountSave {
+    project_instance: std::sync::Arc<()>,
+    revision: u64,
+    base_revision: u64,
+    write_generation: u64,
+    base_path: Option<String>,
+    path: String,
+    name: String,
+}
+
+impl Session {
+    /// Encode the editable project and its sequence view for an account write.
+    pub fn prepare_account_save(&self, path: &str) -> Result<(PreparedAccountSave, Vec<u8>)> {
+        let name = account_project_name(path)?;
+        if self.path.as_deref() == Some(path) && self.loaded_schema < filmcraft_format::SCHEMA_VERSION {
+            return Err(EngineError::Other("Use Save As to preserve your original project before saving this upgraded copy.".into()));
+        }
+        let mut project = self.project.clone();
+        if project.name != name {
+            name_project(std::sync::Arc::make_mut(&mut project), name.clone());
+        }
+        let bytes = self.encode_account_project(&project)?;
+        Ok((
+            PreparedAccountSave {
+                project_instance: self.project_instance.clone(),
+                revision: self.revision,
+                base_revision: self.saved_revision,
+                write_generation: self.account_save_generation,
+                base_path: self.path.clone(),
+                path: path.to_string(),
+                name,
+            },
+            bytes,
+        ))
+    }
+
+    /// Capture an edit for local recovery without creating a server write.
+    pub fn capture_account_draft(&self) -> Result<Vec<u8>> {
+        self.encode_account_project(&self.project)
+    }
+
+    fn encode_account_project(&self, project: &filmcraft_project::Project) -> Result<Vec<u8>> {
+        let view = self.project_view();
+        let bytes = filmcraft_format::encode_with_view(project, Some(&view), false);
+        if bytes.len() > ACCOUNT_PROJECT_BYTES {
+            return Err(EngineError::Other("The FilmCraft project exceeds the WebOS project size limit.".into()));
+        }
+        Ok(bytes)
+    }
+
+    /// Open account bytes or restore an unsaved draft. The account host supplies the binding.
+    pub fn open_account_project(&mut self, path: Option<&str>, bytes: &[u8], recover: bool) -> Result<()> {
+        if let Some(path) = path {
+            account_project_name(path)?;
+        } else if !recover {
+            return Err(EngineError::Other("Choose an account FilmCraft project.".into()));
+        }
+        if bytes.len() > ACCOUNT_PROJECT_BYTES {
+            return Err(EngineError::Other("The FilmCraft project exceeds the WebOS project size limit.".into()));
+        }
+        let loaded = filmcraft_format::decode(bytes).map_err(|error| EngineError::Other(error.to_string()))?;
+        install_loaded_project(self, loaded, path.map(str::to_string), !recover);
+        Ok(())
+    }
+
+    /// Bind the captured revision after storage confirms it, preserving any intervening edit.
+    pub fn adopt_account_save(&mut self, prepared: PreparedAccountSave) -> Result<()> {
+        if !std::sync::Arc::ptr_eq(&self.project_instance, &prepared.project_instance)
+            || self.account_save_generation != prepared.write_generation
+            || self.saved_revision != prepared.base_revision
+            || self.path != prepared.base_path
+        {
+            return Err(EngineError::Other("The confirmed save belongs to a different FilmCraft project revision.".into()));
+        }
+        if self.project.name != prepared.name {
+            name_project(std::sync::Arc::make_mut(&mut self.project), prepared.name);
+        }
+        self.path = Some(prepared.path);
+        self.saved_revision = prepared.revision;
+        self.account_save_generation = self.account_save_generation.wrapping_add(1);
+        self.loaded_schema = filmcraft_format::SCHEMA_VERSION;
+        Ok(())
+    }
+}
+
 fn write_project(s: &mut Session, path: &str, adopt: bool) -> Result<Value> {
     let t0 = web_time::Instant::now();
     // Save As renames the project after its new file (not an edit: no undo step, not dirty).
@@ -5480,8 +5579,18 @@ fn open_project(s: &mut Session, path: &str) -> Result<Value> {
     let bytes = s.services.read_file_bounded(path, filmcraft_format::MAX_PROJECT_BYTES).map_err(|e| EngineError::Other(format!("{path}: {e}")))?;
     let loaded = filmcraft_format::decode(&bytes).map_err(|e| EngineError::Other(format!("{path}: {e}")))?;
     let (from, migrated) = (loaded.schema_version, loaded.migrated());
+    install_loaded_project(s, loaded, Some(path.to_string()), true);
+    s.note_recent_project();
+    if migrated {
+        s.toast(format!("Upgraded project from schema v{from} to v{}; the original is kept as a backup when you save", filmcraft_format::SCHEMA_VERSION));
+    }
+    let missing = crate::relink::on_open(s);
+    Ok(json!({"path": path, "schemaVersion": from, "migrated": migrated, "missingMedia": missing}))
+}
+
+fn install_loaded_project(s: &mut Session, loaded: filmcraft_format::Loaded, path: Option<String>, clean: bool) {
     crate::masks::discard_jobs(s);
-    install_project(s, loaded.project, Some(path.to_string()), true);
+    install_project(s, loaded.project, path, clean);
     if let Some(view) = loaded.view.filter(|_| s.prefs.timeline.restore_open_sequences) {
         s.restore_project_view(view);
     }
@@ -5489,13 +5598,7 @@ fn open_project(s: &mut Session, path: &str) -> Result<Value> {
     if let Some(seq) = s.state.active_sequence {
         s.events.push(crate::Event::OpenSequence(seq));
     }
-    s.note_recent_project();
-    s.loaded_schema = from;
-    if migrated {
-        s.toast(format!("Upgraded project from schema v{from} to v{}; the original is kept as a backup when you save", filmcraft_format::SCHEMA_VERSION));
-    }
-    let missing = crate::relink::on_open(s);
-    Ok(json!({"path": path, "schemaVersion": from, "migrated": migrated, "missingMedia": missing}))
+    s.loaded_schema = loaded.schema_version;
 }
 
 /// Load a recovery candidate (newest when `id` is None) as the current, unsaved project.

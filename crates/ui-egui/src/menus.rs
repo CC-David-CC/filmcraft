@@ -250,6 +250,27 @@ pub fn invoke_command(app: &mut FilmcraftApp, ctx: &egui::Context, id: &str, mut
     if let Some(command) = export_preview_command(app, id, &params) {
         return crate::panels::export_mode::preview_command(app, command, &params);
     }
+    if let Some(handler) = app.hooks.account_project.as_mut() {
+        use crate::AccountProjectRequest as Request;
+        let request = match id {
+            "file.newProject" => Some(Request::New(params.clone())),
+            "file.openDemoProject" => Some(Request::New(json!({"demo":true}))),
+            "file.open" => Some(Request::Open(params.get("path").and_then(Value::as_str).map(str::to_string))),
+            "file.save" | "file.saveAll" => Some(Request::Save),
+            "file.saveAs" => Some(Request::SaveAs),
+            "file.saveCopy" => Some(Request::SaveCopy),
+            "file.revert" => Some(Request::Revert),
+            "file.closeProject" | "file.closeAllProjects" | "app.quit" => Some(Request::Close),
+            _ => None,
+        };
+        if let Some(request) = request {
+            let result = handler(request);
+            if let Err(error) = &result {
+                app.ui.status = error.clone();
+            }
+            return result.map(|()| Value::Null);
+        }
+    }
     // Select All / Deselect All act on the Project panel's items when it has focus (#168), only
     // what the shown bin lists (#456). Here and not in the key handling: on macOS the native menu
     // takes Cmd+A once Select All is enabled (a sequence is open) and sends the id here (#1752).
@@ -1407,6 +1428,21 @@ pub fn menu_bar(app: &mut FilmcraftApp, ui: &mut egui::Ui) {
     });
     if let Some(id) = clicked {
         let _ = invoke(app, &ctx, &id, json!({}));
+    }
+}
+
+/// The same registered commands, in a vertical menu for a narrow window.
+pub(crate) fn compact_menu(app: &mut FilmcraftApp, ui: &mut egui::Ui) {
+    ui.ctx().data_mut(|d| d.insert_temp(egui::Id::unique("interface-language"), app.ui.language));
+    let items = menu_items_with_focus(app, ui.ctx());
+    let labels = app.session.prefs.labels.clone();
+    let mut clicked = None;
+    let items = items.iter().filter(|item| !item.path.is_empty()).collect::<Vec<_>>();
+    menu_level(ui, &items, 0, &mut clicked, &mut app.auto, &labels);
+    if let Some(id) = clicked
+        && let Err(error) = invoke(app, ui.ctx(), &id, json!({}))
+    {
+        app.ui.status = error;
     }
 }
 
