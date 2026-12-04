@@ -190,6 +190,15 @@ pub fn targets_source(app: &FilmcraftApp, params: &Value) -> bool {
 
 /// Route menu editing to the focused text field; automation can explicitly invoke the engine.
 pub fn invoke(app: &mut FilmcraftApp, ctx: &egui::Context, id: &str, params: Value) -> Result<Value, String> {
+    if app.hooks.account_project.is_some() {
+        if crate::links::standalone_command(id) {
+            return Err("This command belongs to the standalone editor.".into());
+        }
+        if id == "help.filmcraftHelp" {
+            app.dialog = Some(crate::Dialog::WorkspaceHelp);
+            return Ok(Value::Null);
+        }
+    }
     if text_field_window(ctx).is_some() && edits_text(id) {
         return activate_native(app, ctx, id);
     }
@@ -955,6 +964,9 @@ pub const NATIVE_APP_MENU: [&str; 4] = ["Settings", "Hide FilmCraft", "Hide Othe
 
 pub fn menu_items(app: &FilmcraftApp) -> Vec<MenuItem> {
     let mut v = menu_items_for(&app.session);
+    if app.hooks.account_project.is_some() {
+        v.retain(|it| !crate::links::standalone_command(&it.id));
+    }
     for it in &mut v {
         it.label = app.ui.language.tr(&it.label).to_string();
         match it.id.as_str() {

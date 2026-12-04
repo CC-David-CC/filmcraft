@@ -26,6 +26,11 @@ pub const ALL: [(&str, &str, &str); 5] = [
     ("help.reportIssue", "Report an Issue…", ISSUES),
 ];
 
+/// Project and update actions supplied by the standalone distribution.
+pub fn standalone_command(id: &str) -> bool {
+    url_for(id).is_some() || id == "app.checkForUpdates"
+}
+
 /// A link the web browser couldn't open (`ui.failedLink`): the address and the reason.
 #[derive(Clone, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct FailedLink {
@@ -124,6 +129,17 @@ pub fn show_failed(app: &mut crate::FilmcraftApp, ctx: &egui::Context) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn workspace_help_stays_in_the_editor_and_the_menu_has_no_project_links() {
+        let mut app = crate::FilmcraftApp::new(filmcraft_engine::Session::default());
+        app.hooks.account_project = Some(Box::new(|_| Ok(())));
+        let items = crate::menus::menu_items(&app);
+        assert!(items.iter().all(|item| !super::standalone_command(&item.id)));
+        assert!(items.iter().any(|item| item.id == "help.filmcraftHelp"));
+        crate::menus::invoke(&mut app, &egui::Context::default(), "help.filmcraftHelp", serde_json::Value::Null).unwrap();
+        assert_eq!(app.dialog, Some(crate::Dialog::WorkspaceHelp));
+    }
 
     #[test]
     fn urls_follow_the_artcraft_scheme() {
