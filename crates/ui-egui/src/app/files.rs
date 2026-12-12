@@ -58,7 +58,7 @@ fn import_picked(app: &mut FilmcraftApp, picked: Picked, bin: Option<Value>) {
         } else if let Some(presets) = v.get("presets").and_then(Value::as_array)
             && !presets.is_empty()
         {
-            if !app.ui.expanded_fx.contains("Presets") {
+            if !app.ui.expanded_fx.iter().any(|group| group == "Presets") {
                 app.ui.expanded_fx.push("Presets".to_string());
             }
             app.ui.status = tlf!("Imported {n} preset(s)", n = presets.len());
