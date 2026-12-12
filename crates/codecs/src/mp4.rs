@@ -540,6 +540,11 @@ impl Mp4Source {
         })
     }
 
+    /// The track of the file whose video this source plays, if any.
+    pub fn video_track(&self) -> Option<usize> {
+        self.vtrack
+    }
+
     fn read(&self, track: usize, i: usize) -> crate::Result<Vec<u8>> {
         self.file.read_sample(&self.bytes, track, i).map_err(|e| CodecError::Container(e.to_string()))
     }
