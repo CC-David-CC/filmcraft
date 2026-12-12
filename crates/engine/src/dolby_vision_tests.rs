@@ -565,6 +565,21 @@ fn a_movie_whose_samples_switch_dolby_vision_configuration_is_refused_as_unsuppo
     }
 }
 
+/// A file cut short still lists the frames it lost. A configuration that only those frames name
+/// refuses nothing: the clip ends before it.
+#[test]
+fn a_movie_cut_short_before_its_configuration_changes_imports_with_the_frames_it_holds() {
+    let dir = tmp_dir("dolby-vision-cut-before-the-switch");
+    let mut bytes = add_description(&movie(b"hvc1", dv(8, 4)), &entry_bytes(hevc_entry(b"dvh1", dv(5, 0))), Named::Both(FRAME.data.len()));
+    // the second chunk, the one frame of profile 5, starts where the file ends
+    let (second_chunk, end) = (video_stbl(&bytes).stco.1 + 12, bytes.len() as u32);
+    put_u32(&mut bytes, second_chunk, end);
+    let mut s = Session::default();
+    let item = import(&mut s, &write(&dir, "cut.mov", &bytes)).0;
+    let video = properties(&mut s, item);
+    assert_eq!(video["dolbyVisionLabel"].as_str(), Some("8.4 (HLG base layer)"), "{video}");
+}
+
 #[test]
 fn a_movie_whose_descriptions_agree_on_dolby_vision_imports_although_its_samples_switch_between_them() {
     let dir = tmp_dir("dolby-vision-agreeing-descriptions");
