@@ -381,6 +381,26 @@ fn profile_5_is_refused_as_a_clip_s_new_file_and_as_its_proxy() {
     assert_eq!(s.media.audio_source_path(&s.project, item, &*s.services), Some(plain), "the clip's own file plays");
 }
 
+/// A timeline document whose media FilmCraft can't show keeps the clip linked, as a project opened
+/// again does, so its sound plays and the clip says why its picture doesn't. The import reports the
+/// file with the ones that are offline, not among those it linked.
+#[test]
+fn a_timeline_import_reports_media_it_can_t_show_as_offline() {
+    let dir = tmp_dir("dolby-vision-timeline");
+    for (name, dv, linked) in [("8.4.mov", dv(8, 4), 1), ("5.mov", dv(5, 0), 0)] {
+        let (mut s, _) = reopened(&dir, name, dv);
+        let timeline = dir.join(name).with_extension("xml").to_string_lossy().into_owned();
+        s.execute("file.exportInterchange", json!({"format": "xml", "path": timeline})).unwrap();
+        let mut s = Session::default();
+        let r = s.execute("file.import", json!({"paths": [timeline]})).unwrap()["documents"][0].clone();
+        let offline: Vec<_> = r["offlineMedia"].as_array().unwrap().iter().filter_map(Value::as_str).filter(|p| p.ends_with(name)).collect();
+        assert_eq!((&r["linkedMedia"], offline.len()), (&json!(linked), 1 - linked), "{name}: {r}");
+        let (item, _) = s.project.items.iter().find(|(_, i)| i.as_media().is_some()).expect("the clip");
+        let played = s.media.source_for(&s.project, *item, &*s.services).expect("the clip's source");
+        assert!(loudest(&*played) > 0.0, "{name}: the sound plays");
+    }
+}
+
 /// Taking a file into use refuses one FilmCraft can't show; looking at it does not: Get Media File
 /// Properties for ▸ File…, the Media Browser and `filmcraft-cli probe` still read the file and say
 /// what it is.
