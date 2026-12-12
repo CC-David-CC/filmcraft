@@ -112,8 +112,23 @@ pub(crate) fn edit(app: &mut FilmcraftApp, ui: &mut Ui, body: Rect) {
         app.auto.add(&format!("panel.{}", panel.id()), rect, panel.title());
         if panel == PanelKind::Timeline {
             crate::framework::host_canvas(ui.ctx(), child.scope_id());
+            // The upstream header measures its own minimum from the toolbar and timecode.
+            // On a phone, give the clip lane the initial view and keep track switches
+            // reachable with a scrollbar. Leave drag gestures inside the lane for trims.
+            let extra = (600.0 - rect.width()).max(0.0);
+            egui::ScrollArea::horizontal()
+                .id_salt("timeline-headers")
+                .auto_shrink([false, false])
+                .scroll_source(egui::scroll_area::ScrollSource { drag: false, ..Default::default() })
+                .horizontal_scroll_offset(extra)
+                .show(&mut child, |ui| {
+                    let area = Rect::from_min_size(ui.next_widget_position(), vec2(rect.width() + extra, ui.available_height()));
+                    ui.set_min_size(area.size());
+                    crate::panels::show(app, ui, panel, area);
+                });
+        } else {
+            crate::panels::show(app, &mut child, panel, rect);
         }
-        crate::panels::show(app, &mut child, panel, rect);
     }
 }
 
@@ -141,7 +156,12 @@ mod tests {
         assert!(app.tl.axis.is_some());
         assert!(!app.tl.rows.is_empty());
         for row in &app.tl.rows {
-            assert!(row.rect.right() - row.lane_left > 0.70 * rect.width(), "lane {:?}", row.rect);
+            assert!(
+                row.rect.right().min(rect.right()) - row.lane_left.max(rect.left()) > 0.70 * rect.width(),
+                "lane {:?} starts at {}",
+                row.rect,
+                row.lane_left
+            );
         }
         assert_eq!(serde_json::to_value(&app.ui.dock).expect("restored dock"), dock);
     }
