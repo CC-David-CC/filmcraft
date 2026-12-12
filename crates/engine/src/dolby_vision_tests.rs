@@ -295,6 +295,29 @@ fn a_kept_source_does_not_make_the_replaced_clip_unreadable_again() {
     assert!(s.media.offline_status(item).is_none(), "the clip stays readable, so media.createProxies takes it: {:?}", s.media.offline_status(item));
 }
 
+/// A background job reads the files its own copy of the project names, and can open one only once
+/// its clip was linked to another file: a proxy job waits for the ones before it. If the old file
+/// is one FilmCraft can't show by then, the job shows the slate, and the clip, which no longer
+/// reads that file, stays readable.
+#[test]
+fn a_job_opening_the_file_a_clip_was_linked_away_from_does_not_make_the_clip_unreadable() {
+    let dir = tmp_dir("dolby-vision-linked-away");
+    let old = write(&dir, "old.mov", &movie(b"hvc1", None));
+    let new = write(&dir, "new.mov", &movie(b"hvc1", None));
+    let mut s = Session::default();
+    let item = import(&mut s, &old);
+    let (project, as_of) = (s.project.clone(), s.media.last_change());
+    let render = s.media.full_res_provider(project.clone(), s.services.clone()).own_sources();
+    s.execute("media.relink", json!({"item": item.0, "path": new, "force": true})).unwrap();
+    write(&dir, "old.mov", &movie(b"dvh1", dv(5, 0)));
+    let rendered = render.source(item).expect("a render's source");
+    let (copied, _) = s.media.open_copy(&project, item, &*s.services, as_of).expect("a proxy job's copy");
+    for (job, src) in [("a render", rendered), ("a proxy job", copied)] {
+        assert!(shows_the_unreadable_slate(&*src, "old.mov"), "{job} reads the old file");
+        assert_eq!(s.media.offline_status(item), None, "{job} says nothing of the file the clip has now");
+    }
+}
+
 /// Opening a project installs a new media pool and lets the old one go, so the handle a cached
 /// source's wrapper holds back to the pool's cache must be weak: if it were strong, the cache
 /// would own the wrapper and the wrapper would own the cache, and every project open since would

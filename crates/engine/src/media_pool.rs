@@ -382,12 +382,17 @@ impl MediaPool {
         self.cache_file(item, path, src, raw);
     }
 
-    /// The item's generation as it is now: a source that opens without being cached — a job's copy
-    /// ([`Self::own_source`], [`Self::open_copy`]) — binds its frames' record write to the one it
-    /// read before opening ([`UnsupportedAsSlate::bound`]), so what it may record lasts only until
-    /// the item next changes.
     fn generation(&self, item: ItemId) -> u64 {
         self.sources.read().unwrap_or_else(PoisonError::into_inner).generation(item)
+    }
+
+    /// What a job's copy of `item`'s file ([`Self::own_source`], [`Self::open_copy`]) binds its
+    /// frames' record write to ([`UnsupportedAsSlate::bound`]), read before it opens: the item's
+    /// generation, so what the copy may record lasts only until the item next changes. If the item
+    /// already changed since the job took its project (`as_of`), the copy may read a file the item
+    /// no longer names, and records nothing.
+    fn generation_as_of(&self, item: ItemId, as_of: u64) -> u64 {
+        Some(self.generation(item)).filter(|g| *g <= as_of).unwrap_or(u64::MAX)
     }
 
     /// Cache key of the pictures `item` shows through this pool, a subclip through the media it
@@ -895,6 +900,13 @@ impl MediaPool {
         self.open_file_recorded(file, services, identify)
     }
 
+    /// The last change any item's source saw. A job takes it with its copy of the project: what the
+    /// job opens later is the item's own only while the item hasn't changed since
+    /// ([`Self::generation_as_of`]).
+    pub(crate) fn last_change(&self) -> u64 {
+        self.sources.read().unwrap_or_else(PoisonError::into_inner).last
+    }
+
     /// A copy of `item`'s file for a job that makes a file from it (a proxy, a transcode), and
     /// what the copy reads: the stamp and identity of the very file it opened, read through the
     /// copy's own reader ([`Input::record`]). A file put at the path before or after the open is
@@ -903,8 +915,9 @@ impl MediaPool {
     /// opened before the file was written over, and the pool doesn't keep which bytes it reads. So
     /// a file that won't open as it is now is an error, and a format without a streaming reader is
     /// read whole, as the pool reads it. Nothing the pool keeps changes: a job's copy changes what
-    /// the monitors read only through the proxy it attaches.
-    pub(crate) fn open_copy(&self, p: &Project, item: ItemId, services: &dyn Services) -> Result<(SharedSource, FileRecord), MediaError> {
+    /// the monitors read only through the proxy it attaches. `as_of` is the [`Self::last_change`]
+    /// that the job took with `p`.
+    pub(crate) fn open_copy(&self, p: &Project, item: ItemId, services: &dyn Services, as_of: u64) -> Result<(SharedSource, FileRecord), MediaError> {
         let not_file = || MediaError::Unsupported(format!("item {} is not file media", item.0));
         let (item, m, _) = p.resolve_media(item).ok_or_else(not_file)?;
         let MediaRef::File { path } = &m.media else { return Err(not_file()) };
@@ -914,7 +927,7 @@ impl MediaPool {
         // read before the file opens: a replacement cached while it opens then leaves the copy
         // bound to the older generation, so a copy of the replaced file never writes over the
         // record of the file that replaced it
-        let seen = self.generation(item);
+        let seen = self.generation_as_of(item, as_of);
         let file = self.follow_media(path)?;
         #[cfg(test)]
         run_seam(&BEFORE_COPY_OPENS);
@@ -930,15 +943,16 @@ impl MediaPool {
     /// when the item shares the pool's source instead: not a file (a generator), made offline, an
     /// image sequence, a host without a reader (the browser), a format that would be read whole,
     /// or a file that does not open or that the pool last saw offline (the pool's source renders
-    /// the slate and says why, so the job shows what the monitors show).
-    pub fn own_source(&self, p: &Project, item: ItemId, services: &dyn Services) -> Option<SharedSource> {
+    /// the slate and says why, so the job shows what the monitors show). `as_of` is the
+    /// [`Self::last_change`] that the job took with `p`.
+    fn own_source(&self, p: &Project, item: ItemId, services: &dyn Services, as_of: u64) -> Option<SharedSource> {
         let (item, m, _) = p.resolve_media(item)?;
         let MediaRef::File { path } = &m.media else { return None };
         if m.offline || m.info.kind == filmcraft_media::MediaKind::ImageSequence || self.offline_status(item).is_some() {
             return None;
         }
         // read before the file opens, as [`Self::open_copy`] does
-        let seen = self.generation(item);
+        let seen = self.generation_as_of(item, as_of);
         let file = self.follow_media(path).ok()?;
         let reader = services.reader(&file)?.ok()?;
         let openers = self.openers.read().unwrap_or_else(PoisonError::into_inner).clone();
@@ -992,12 +1006,12 @@ impl MediaPool {
 
     /// A render-side provider bound to a project snapshot (proxies when enabled).
     pub fn provider(self: &Arc<Self>, project: Arc<Project>, services: Arc<dyn Services>) -> PoolProvider {
-        PoolProvider { pool: self.clone(), project, services, full_res: false, used: None, own: None }
+        PoolProvider { pool: self.clone(), as_of: self.last_change(), project, services, full_res: false, used: None, own: None }
     }
 
     /// A provider that always reads full-resolution media (export).
     pub fn full_res_provider(self: &Arc<Self>, project: Arc<Project>, services: Arc<dyn Services>) -> PoolProvider {
-        PoolProvider { pool: self.clone(), project, services, full_res: true, used: None, own: None }
+        PoolProvider { pool: self.clone(), as_of: self.last_change(), project, services, full_res: true, used: None, own: None }
     }
 }
 
@@ -1016,6 +1030,8 @@ fn with_item_raw_settings(s: SharedSource, m: &MediaClip, path: &str) -> SharedS
 pub struct PoolProvider {
     pub pool: Arc<MediaPool>,
     pub project: Arc<Project>,
+    /// The pool's [`MediaPool::last_change`] when this provider took the project.
+    as_of: u64,
     pub services: Arc<dyn Services>,
     /// Ignore proxies (export always renders full resolution).
     pub full_res: bool,
@@ -1085,7 +1101,7 @@ impl filmcraft_render::SourceProvider for PoolProvider {
             let src = match own.get(&media) {
                 Some(src) => src.clone(),
                 None => {
-                    let src = self.pool.own_source(&self.project, media, &*self.services);
+                    let src = self.pool.own_source(&self.project, media, &*self.services, self.as_of);
                     // the host is still fetching the file's bytes (the browser): try again next time
                     if src.is_some() || !filmcraft_media::pending::is_set() {
                         own.insert(media, src.clone());
