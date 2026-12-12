@@ -1,7 +1,8 @@
 //! A movie's Dolby Vision configuration: one whose base layer shows on its own imports and is named
-//! in the clip's information. Profile 5 is refused where a file is taken into use, shows the
-//! unreadable slate with its sound where a clip already has it, and is still described where it is
-//! only looked at. The movies are made here with craft-media's writers; nothing decodes their
+//! in the clip's information. Profile 5 is refused where a media file is taken into use; a
+//! timeline document keeps it linked and names the file among the import's offline files. A clip
+//! that already has one shows the unreadable slate with its sound, and the configuration is still
+//! described where the movie is only looked at. The movies are made here with craft-media's writers; nothing decodes their
 //! frames, so the samples are not real HEVC.
 
 use std::io::Cursor;
