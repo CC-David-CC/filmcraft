@@ -1,3 +1,4 @@
+#![recursion_limit = "256"]
 //! FilmCraft benchmark suite (`cargo xtask bench`): decode speed per codec, Program-monitor
 //! playback and scrubbing through the real frame scheduler, timeline UI frame time with a large
 //! sequence, export throughput, project save/open, and peak memory per section.

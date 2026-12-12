@@ -82,7 +82,7 @@ fn an_audio_input_error_stops_playback_and_reports_the_device_failure() {
 #[test]
 fn settings_dialog_from_the_track_header_persists_on_ok() {
     let mut d = Driver::demo();
-    assert!(d.ids("timeline.track.A1.voiceover").contains(&"timeline.track.A1.voiceover".to_string()));
+    assert!(d.ids("timeline.track.A1.voiceover").iter().any(|id| id == "timeline.track.A1.voiceover"));
     // right-click the microphone: the context menu has the settings entry
     d.ok("ui.click", json!({"id": "timeline.track.A1.voiceover", "button": "right"}));
     d.frames(2);

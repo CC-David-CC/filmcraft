@@ -334,8 +334,8 @@ fn metadata_display_dialog_and_view_presets() {
     let cols: Vec<String> = d.app().session.prefs.project_panel.view.columns.iter().map(|c| c.name.clone()).collect();
     assert_eq!(cols[0], "Name");
     assert_eq!(cols[1], "Label", "{cols:?}");
-    assert!(cols.contains(&"Video Usage".to_string()) && !cols.contains(&"Tape Name".to_string()));
-    assert!(cols.contains(&"Review Tag".to_string()), "the custom property is added");
+    assert!(cols.iter().any(|id| id == "Video Usage") && !cols.iter().any(|id| id == "Tape Name"));
+    assert!(cols.iter().any(|id| id == "Review Tag"), "the custom property is added");
     d.frames(2);
     // Label shows beside Name; Video Usage, added last, is far to the right: next's dock gives the
     // Project panel a narrower body than the old dock did, so the list scrolls sideways to it.
@@ -822,7 +822,7 @@ fn media_browser_navigation_import_and_columns() {
     d.click("mediaBrowser.menu.editColumns");
     d.click("mediaBrowser.columns.Audio Info");
     d.click("mediaBrowser.columns.ok");
-    assert!(d.app().session.prefs.media_browser.columns.contains(&"Audio Info".to_string()));
+    assert!(d.app().session.prefs.media_browser.columns.iter().any(|id| id == "Audio Info"));
     d.frames(6);
     assert!(d.has("mediaBrowser.header.Audio Info"));
     // thumbnails view and the file-type filter

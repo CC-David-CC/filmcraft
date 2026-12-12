@@ -101,10 +101,10 @@ fn spanish_search_finds_effects_and_presets_with_stable_automation_ids() {
     let tr = |text: &'static str| -> &'static str { filmcraft_ui_egui::i18n::I18N.t(es, text) };
     d.ok("ui.set", json!({"effectsSearch": tr("Gaussian Blur").to_uppercase()}));
     d.frames(3);
-    assert!(d.element_ids("effects.item.").contains(&"effects.item.gaussian_blur".to_string()));
+    assert!(d.element_ids("effects.item.").iter().any(|id| id == "effects.item.gaussian_blur"));
     d.ok("ui.set", json!({"effectsSearch": tr("Blur In").to_uppercase()}));
     d.frames(3);
-    assert!(d.element_ids("effects.preset.").contains(&"effects.preset.Blur In".to_string()));
+    assert!(d.element_ids("effects.preset.").iter().any(|id| id == "effects.preset.Blur In"));
     let clip = track_clips(&d.sequence(), 0)[0]["clip"].as_u64().unwrap();
     d.exec("timeline.select", json!({"clips": [clip]}));
     d.exec("effects.apply", json!({"effect": "gaussian_blur"}));
@@ -112,7 +112,7 @@ fn spanish_search_finds_effects_and_presets_with_stable_automation_ids() {
     d.harness.set_size(egui::vec2(1600.0, 1200.0));
     d.ok("ui.panel.show", json!({"panel": "Effect Controls"}));
     d.frames(3);
-    assert!(d.element_ids("effectControls.effect.").contains(&"effectControls.effect.gaussian_blur".to_string()));
+    assert!(d.element_ids("effectControls.effect.").iter().any(|id| id == "effectControls.effect.gaussian_blur"));
     d.ok("ui.menu.invoke", json!({"id": "app.language.english"}));
 }
 

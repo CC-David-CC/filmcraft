@@ -61,7 +61,7 @@ fn browse_search_apply_and_edit_template_properties() {
     d.frames(4);
     let items = d.ids("gfxTemplates.item.");
     assert!(items.len() >= 8, "built-in templates listed: {items:?}");
-    assert!(items.contains(&"gfxTemplates.item.builtin:end-credits-roll".to_string()));
+    assert!(items.iter().any(|id| id == "gfxTemplates.item.builtin:end-credits-roll"));
     d.shot("templates-browse");
     // search narrows the list
     d.ok("ui.click", json!({"id": "gfxTemplates.search"}));
@@ -89,7 +89,7 @@ fn browse_search_apply_and_edit_template_properties() {
     d.ok("ui.set", json!({"gfxTemplates": {"tab": "edit", "browser": {"filter": ""}}}));
     d.frames(3);
     let ctl = d.ids("gfxTemplates.control.");
-    assert!(ctl.contains(&"gfxTemplates.control.heading".to_string()), "{ctl:?}");
+    assert!(ctl.iter().any(|id| id == "gfxTemplates.control.heading"), "{ctl:?}");
     d.shot("templates-edit");
     d.ok("ui.click", json!({"id": "gfxTemplates.control.heading"}));
     d.ok("ui.key", json!({"key": "Cmd+A"}));
@@ -100,8 +100,8 @@ fn browse_search_apply_and_edit_template_properties() {
     // the roll options are in Responsive Design - Time (no layer selected)
     d.exec("graphics.selectLayer", json!({"clip": clips[0], "layers": []}));
     d.frames(3);
-    assert!(d.ids("graphics.roll.").contains(&"graphics.roll.startOffScreen".to_string()));
-    assert!(d.ids("graphics.time.").contains(&"graphics.time.intro".to_string()));
+    assert!(d.ids("graphics.roll.").iter().any(|id| id == "graphics.roll.startOffScreen"));
+    assert!(d.ids("graphics.time.").iter().any(|id| id == "graphics.time.intro"));
 }
 
 #[test]
@@ -170,7 +170,7 @@ fn export_dialog_and_install_round_trip() {
     let v = d.exec("graphics.template.export", json!({}));
     assert_eq!(v["dialog"], "exportTemplate");
     d.frames(3);
-    assert!(d.ids("exportTemplate.").contains(&"exportTemplate.ok".to_string()));
+    assert!(d.ids("exportTemplate.").iter().any(|id| id == "exportTemplate.ok"));
     let st = d.ok("ui.inspect", json!({}));
     assert!(st["dialogs"].as_array().unwrap().iter().any(|dialog| dialog["key"] == "exportTemplate"), "{st}");
     d.ok("ui.dialog.set", json!({"dialog": "top", "field": "name", "value": "UI Title"}));
@@ -186,12 +186,12 @@ fn export_dialog_and_install_round_trip() {
     d.ok("ui.menu.invoke", json!({"id": "window.panel.EssentialGraphics"}));
     d.ok("ui.set", json!({"gfxTemplates": {"tab": "browse", "browser": {"filter": ""}}}));
     d.frames(4);
-    assert!(d.ids("gfxTemplates.item.").contains(&"gfxTemplates.item.user:ui-title".to_string()));
+    assert!(d.ids("gfxTemplates.item.").iter().any(|id| id == "gfxTemplates.item.user:ui-title"));
     // Replace Fonts dialog
     let v = d.exec("file.replaceFonts", json!({}));
     assert_eq!(v["dialog"], "replaceFonts");
     d.frames(3);
-    assert!(d.ids("replaceFonts.").contains(&"replaceFonts.ok".to_string()));
+    assert!(d.ids("replaceFonts.").iter().any(|id| id == "replaceFonts.ok"));
     d.ok("ui.dialog.set", json!({"dialog": "top", "fields": [{"field": "from", "value": "Inter"}, {"field": "to", "value": "Noto Serif"}]}));
     d.frames(2);
     d.ok("ui.click", json!({"id": "replaceFonts.ok"}));
