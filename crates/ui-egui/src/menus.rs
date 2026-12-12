@@ -698,6 +698,27 @@ fn route_command(
     if let Some(command) = export_preview_command(app, id, &params) {
         return crate::panels::export_mode::preview_command(app, command, &params);
     }
+    if let Some(handler) = app.hooks.account_project.as_mut() {
+        use crate::AccountProjectRequest as Request;
+        let request = match id {
+            "file.newProject" => Some(Request::New(params.clone())),
+            "file.openDemoProject" => Some(Request::New(json!({"demo":true}))),
+            "file.open" => Some(Request::Open(params.get("path").and_then(Value::as_str).map(str::to_string))),
+            "file.save" | "file.saveAll" => Some(Request::Save),
+            "file.saveAs" => Some(Request::SaveAs),
+            "file.saveCopy" => Some(Request::SaveCopy),
+            "file.revert" => Some(Request::Revert),
+            "file.closeProject" | "file.closeAllProjects" | "app.quit" => Some(Request::Close),
+            _ => None,
+        };
+        if let Some(request) = request {
+            let result = handler(request);
+            if let Err(error) = &result {
+                app.ui.status = error.clone();
+            }
+            return result.map(|()| Value::Null);
+        }
+    }
     if let Some(result) = route_script_transport(app, ctx, id, &mut params) {
         return result;
     }
@@ -1637,5 +1658,48 @@ mod tests {
         let image = egui::ColorImage { size: [side, side], source_size: egui::vec2(100_000.0, 100_000.0), pixels: Vec::new() };
         let Err(error) = paste_image_media(&image) else { panic!("an oversized clipboard image was accepted") };
         assert!(error.contains("too large"), "{error}");
+    }
+}
+
+#[cfg(test)]
+mod account_project_tests {
+    use crate::{FilmcraftApp, menus};
+    use filmcraft_engine::Session;
+    use serde_json::json;
+    use std::{cell::RefCell, rc::Rc};
+    #[test]
+    fn hosted_project_commands_wait_for_the_account_window() {
+        use crate::AccountProjectRequest as Request;
+        let sent = Rc::new(RefCell::new(Vec::new()));
+        let sink = sent.clone();
+        let mut app = FilmcraftApp::new(Session::default(), &egui::Context::default());
+        app.hooks.account_project = Some(Box::new(move |request| {
+            sink.borrow_mut().push(request);
+            Ok(())
+        }));
+        app.session.execute("file.newSequence", json!({"name":"Keep this edit"})).unwrap();
+        let ctx = egui::Context::default();
+        for command in ["file.saveAll", "file.saveAs", "file.saveCopy", "file.revert", "file.closeAllProjects"] {
+            menus::invoke(&mut app, &ctx, command, json!({})).unwrap();
+        }
+        menus::invoke_command(&mut app, &ctx, "file.open", json!({"path":"Video/Existing.fcproj"})).unwrap();
+        menus::invoke(&mut app, &ctx, "file.newProject", json!({})).unwrap();
+        menus::invoke(&mut app, &ctx, "file.close", json!({})).unwrap();
+        assert_eq!(
+            sent.borrow().as_slice(),
+            [
+                Request::Save,
+                Request::SaveAs,
+                Request::SaveCopy,
+                Request::Revert,
+                Request::Close,
+                Request::Open(Some("Video/Existing.fcproj".into())),
+                Request::New(json!({})),
+            ],
+        );
+        assert!(app.session.is_dirty());
+        assert!(app.session.path.is_none());
+        assert_eq!(app.session.project.sequences().count(), 1);
+        assert!(app.session.state.active_sequence.is_none());
     }
 }

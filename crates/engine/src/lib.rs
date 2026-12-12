@@ -594,6 +594,7 @@ pub struct Session {
     /// The `document_epoch` the demo project (`file.openDemoProject`) was installed at; see [`Session::demo_open`].
     pub demo_epoch: Option<u64>,
     pub saved_revision: u64,
+    account_save_generation: u64,
     pub path: Option<String>,
     pub state: EditorState,
     pub media: Arc<MediaPool>,
@@ -773,6 +774,7 @@ impl Session {
             document_epoch: 0,
             demo_epoch: None,
             saved_revision: 1,
+            account_save_generation: 0,
             path: None,
             state: EditorState {
                 snapping: true,

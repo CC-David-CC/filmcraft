@@ -44,10 +44,25 @@ pub struct AudioDevices {
     pub output_channels: u16,
 }
 
-/// Host hooks for native file dialogs etc.
+/// File commands handled by the account window that owns the current project.
+#[derive(Debug, PartialEq)]
+pub enum AccountProjectRequest {
+    New(serde_json::Value),
+    Open(Option<String>),
+    Save,
+    SaveAs,
+    SaveCopy,
+    Revert,
+    Close,
+}
+
+pub type AccountProjectFn = Box<dyn FnMut(AccountProjectRequest) -> Result<(), String>>;
+
+/// Host hooks for file dialogs and WebOS project operations.
 // Kept for readers not yet migrated: app.hooks and its pickers; remove when they migrate
 #[derive(Default)]
 pub struct HostHooks {
+    pub account_project: Option<AccountProjectFn>,
     pub pick_files: Option<Box<dyn FnMut(&[&str]) -> Vec<String>>>,
     /// The cursor in physical screen pixels. Where the windowing layer reports no pointer while files are dragged in from the OS (Windows), a drop is placed where this says it landed.
     pub cursor_screen_position: Option<Box<dyn Fn() -> Option<(i32, i32)>>>,

@@ -94,7 +94,18 @@ impl FilmcraftApp {
         let shown = AppShell::new(WindowKey::main())
             .screen_mode(Bind::given(screen))
             .window_title(title)
-            .title_bar_if(show_header, |_: &FilmcraftApp| None, |ui, cx: &mut BodyCx<'_>, app: &mut FilmcraftApp| header::show(app, ui, cx))
+            .title_bar_if(
+                show_header,
+                |_: &FilmcraftApp| None,
+                |ui, cx: &mut BodyCx<'_>, app: &mut FilmcraftApp| {
+                    let rect = ui.available_rect_before_wrap();
+                    if crate::compact::editing_width(app, rect.width()) {
+                        crate::compact::header(app, ui, rect);
+                    } else {
+                        header::show(app, ui, cx);
+                    }
+                },
+            )
             .status(
                 show_status_bar,
                 |_: &FilmcraftApp| None,
@@ -142,6 +153,7 @@ impl FilmcraftApp {
                 let _ = DropVeil::new(tl!("Import").to_string()).positional().show_with_files(ui, |ui, files| {
                     dropped = files.map(|files| files.files.clone()).unwrap_or_default();
                     match app.ui.mode {
+                        state::Mode::Edit if crate::compact::editing_width(app, rect.width()) => crate::compact::edit(app, ui, rect),
                         state::Mode::Edit => app.dock_area(ui, rect),
                         state::Mode::Home => panels::home::show(app, ui),
                         state::Mode::Import => panels::import_mode::show(app, ui),

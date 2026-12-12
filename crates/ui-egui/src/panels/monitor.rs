@@ -540,7 +540,8 @@ pub fn show(app: &mut FilmcraftApp, ui: &mut egui::Ui, rect: Rect, which: Which)
         super::voiceover::overlay(app, ui, rect);
     }
     let cinema = app.ui.fullscreen_program && which == Which::Program;
-    let show_transport = monitor_view::view(app, which).show_transport;
+    let compact = crate::compact::editing_width(app, ui.ctx().content_rect().width());
+    let show_transport = monitor_view::view(app, which).show_transport && (!compact || crate::compact::monitor_controls(ui.ctx()));
     // the Source monitor's time ruler starts at `origin` (a subclip restricted to its range)
     let mut origin = Tick::ZERO;
     let (target, frame_size, rate, time, duration, drop_frame, mark_in, mark_out, name) = match which {

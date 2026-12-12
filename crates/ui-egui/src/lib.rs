@@ -101,6 +101,7 @@ use state::UiState;
 
 mod app;
 mod audio;
+mod compact;
 mod gpu;
 mod hooks;
 
@@ -109,7 +110,7 @@ pub use audio::{AUDIO_RETRY_S, AUDIO_STALL_S, playback_mix};
 pub use gpu::gpu_compositor_unsupported;
 pub use hooks::{AudioDevices, AudioOut};
 // Kept for readers not yet migrated: HostHooks, ClipboardMedia, RelinkHint, SystemThemeFn; remove when they migrate
-pub use hooks::{ClipboardMedia, HostHooks, RelinkHint, SystemThemeFn};
+pub use hooks::{AccountProjectFn, AccountProjectRequest, ClipboardMedia, HostHooks, RelinkHint, SystemThemeFn};
 
 pub(crate) use native_dialogs::EXPORT_SAVE_DIALOGS;
 

@@ -160,6 +160,8 @@ pub fn show(app: &mut FilmcraftApp, ui: &mut egui::Ui, rect: Rect) {
     refit_after_first_clip(&mut app.ui.timeline, seq.duration().seconds() <= 0.0);
     let tip = app.tl.preview.tip();
     let palette = label_palette(app);
+    let header_width =
+        if crate::compact::editing_width(app, rect.width()) { app.ui.timeline.header_w.min(rect.width() * 0.24) } else { app.ui.timeline.header_w };
     let storage = model::Storage::new(app, seq);
     let (output, (view, v_scroll, a_scroll)) = {
         let shared: &FilmcraftApp = app;
@@ -199,7 +201,7 @@ pub fn show(app: &mut FilmcraftApp, ui: &mut egui::Ui, rect: Rect) {
                     .linked_selection(shared.session.state.linked_selection)
                     .no_modifier_trims(prefs.trim.selection_tool_roll_ripple)
                     .follow(follow, shared.playback.playing)
-                    .header_width(ColumnWidth::Fixed(tv.header_w))
+                    .header_width(ColumnWidth::Fixed(header_width))
                     .divider(tv.split)
                     .content(move |cx, face, visible, info| clips::paint(shared, cx, face, visible, info))
                     .wheel_scroll(wheel)

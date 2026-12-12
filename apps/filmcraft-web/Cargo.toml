@@ -47,6 +47,8 @@ web-sys = { version = "0.3", features = [
     "BaseAudioContext",
     "Blob",
     "BlobPropertyBag",
+    "CssStyleDeclaration",
+    "Crypto",
     "CustomEvent",
     "CustomEventInit",
     "Document",
