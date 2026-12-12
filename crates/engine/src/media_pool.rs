@@ -1192,7 +1192,9 @@ struct UnsupportedAsSlate {
     sources: Weak<RwLock<Sources>>,
     /// The generation whose item this source may record against. The pool sets it as it caches the
     /// source ([`MediaPool::replace`]); a source that opens without being cached takes the item's
-    /// generation as it read it before opening. Never bound — [`u64::MAX`] — records nothing.
+    /// generation as it read it before opening — or stays unbound if the item changed after its
+    /// job took its project ([`MediaPool::generation_as_of`]). Never bound — [`u64::MAX`] —
+    /// records nothing.
     bound: Arc<AtomicU64>,
 }
 
