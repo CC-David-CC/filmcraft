@@ -20,6 +20,7 @@ use filmcraft_render::offline::OfflineReason;
 use serde_json::{Value, json};
 
 use crate::Session;
+use crate::media_pool::PoolProvider;
 use crate::media_test_util::tmp_dir;
 
 /// The HEVC Main 10 configuration of every test movie's video.
@@ -138,6 +139,11 @@ fn shows_the_unreadable_slate(src: &dyn MediaSource, name: &str) -> bool {
     src.video_frame(req).is_ok_and(|f| f.to_rgba8() == slate) && src.video_frame_unturned(req).is_ok_and(|(f, _)| f.to_rgba8() == slate)
 }
 
+/// The items a job reports having drawn the slate for, each with its file and the word for why.
+fn drawn_as_slates(job: &PoolProvider) -> Vec<(u64, String, &'static str)> {
+    job.offline_used().into_iter().map(|m| (m.item, m.path, m.status)).collect()
+}
+
 #[test]
 fn a_movie_whose_base_layer_shows_imports_and_its_information_names_the_configuration() {
     let dir = tmp_dir("dolby-vision-shown");
@@ -244,6 +250,9 @@ fn a_watched_file_replaced_by_profile_5_is_refused_not_served_from_the_old_sourc
     let item = import(&mut s, &path);
     let old = s.media.source_for(&s.project, item, &*s.services).expect("the clip's source");
     let described = properties(&mut s, item.0)["dolbyVision"].clone();
+    // an export that opened the file before it was replaced
+    let export = s.media.full_res_provider(s.project.clone(), s.services.clone()).own_sources().recording();
+    export.source(item).expect("the export's source");
     // the first look only remembers the file
     s.execute("media.refreshChanged", json!({})).unwrap();
     // the configuration box makes the new file longer, so the look sees it changed
@@ -263,6 +272,7 @@ fn a_watched_file_replaced_by_profile_5_is_refused_not_served_from_the_old_sourc
     assert!(loudest(&*now) > 0.0, "and play the sound");
     let job = s.media.full_res_provider(s.project.clone(), s.services.clone()).own_sources().source(item).expect("a job's source");
     assert!(shows_the_unreadable_slate(&*job, "clip.mov"), "background jobs show the slate too");
+    assert_eq!(export.offline_used(), [], "the export reads the file it opened, which shows");
     write(&dir, "clip.mov", &movie(b"hvc1", None));
     assert_eq!(s.execute("media.refreshChanged", json!({})).unwrap(), json!({"refreshed": [item.0]}));
     assert!(s.media.offline_status(item).is_none(), "{:?}", s.media.offline_status(item));
@@ -272,7 +282,8 @@ fn a_watched_file_replaced_by_profile_5_is_refused_not_served_from_the_old_sourc
 /// export started before the replacement — keeps showing what its own bytes are: a kept source of
 /// the refused file still answers a frame with the slate. What it doesn't keep is the item: its
 /// frame must not write the old refusal back as the clip's record, or the playable replacement
-/// reads as unreadable and Create Proxies refuses it.
+/// reads as unreadable and Create Proxies refuses it. The job still says which clip it drew the
+/// slate for.
 #[test]
 fn a_kept_source_does_not_make_the_replaced_clip_unreadable_again() {
     let dir = tmp_dir("dolby-vision-kept");
@@ -285,7 +296,8 @@ fn a_kept_source_does_not_make_the_replaced_clip_unreadable_again() {
     assert_eq!(s.execute("media.refreshChanged", json!({})).unwrap(), json!({"refreshed": [item.0]}));
     assert!(s.media.offline_status(item).is_some(), "the clip refuses the file it now has");
     // a job takes its source of the refused file, and keeps it across the replacement
-    let kept = s.media.full_res_provider(s.project.clone(), s.services.clone()).own_sources().source(item).expect("a job's source");
+    let job = s.media.full_res_provider(s.project.clone(), s.services.clone()).own_sources().recording();
+    let kept = job.source(item).expect("a job's source");
     write(&dir, "clip.mov", &movie(b"hvc1", None));
     assert_eq!(s.execute("media.refreshChanged", json!({})).unwrap(), json!({"refreshed": [item.0]}));
     assert!(s.media.offline_status(item).is_none(), "the playable replacement cleared the record");
@@ -293,12 +305,13 @@ fn a_kept_source_does_not_make_the_replaced_clip_unreadable_again() {
     assert!(shows_the_unreadable_slate(&*kept, "clip.mov"), "the kept source keeps its slate");
     // and that slate stays the kept source's own: the clip is none the worse for it
     assert!(s.media.offline_status(item).is_none(), "the clip stays readable, so media.createProxies takes it: {:?}", s.media.offline_status(item));
+    assert_eq!(drawn_as_slates(&job), [(item.0, path, "unreadable")]);
 }
 
 /// A background job reads the files its own copy of the project names, and can open one only once
 /// its clip was linked to another file: a proxy job waits for the ones before it. If the old file
-/// is one FilmCraft can't show by then, the job shows the slate, and the clip, which no longer
-/// reads that file, stays readable.
+/// is one FilmCraft can't show by then, the job shows the slate and says so, and the clip, which no
+/// longer reads that file, stays readable.
 #[test]
 fn a_job_opening_the_file_a_clip_was_linked_away_from_does_not_make_the_clip_unreadable() {
     let dir = tmp_dir("dolby-vision-linked-away");
@@ -307,7 +320,7 @@ fn a_job_opening_the_file_a_clip_was_linked_away_from_does_not_make_the_clip_unr
     let mut s = Session::default();
     let item = import(&mut s, &old);
     let (project, as_of) = (s.project.clone(), s.media.last_change());
-    let render = s.media.full_res_provider(project.clone(), s.services.clone()).own_sources();
+    let render = s.media.full_res_provider(project.clone(), s.services.clone()).own_sources().recording();
     s.execute("media.relink", json!({"item": item.0, "path": new, "force": true})).unwrap();
     write(&dir, "old.mov", &movie(b"dvh1", dv(5, 0)));
     let rendered = render.source(item).expect("a render's source");
@@ -316,6 +329,7 @@ fn a_job_opening_the_file_a_clip_was_linked_away_from_does_not_make_the_clip_unr
         assert!(shows_the_unreadable_slate(&*src, "old.mov"), "{job} reads the old file");
         assert_eq!(s.media.offline_status(item), None, "{job} says nothing of the file the clip has now");
     }
+    assert_eq!(drawn_as_slates(&render), [(item.0, old, "unreadable")]);
 }
 
 /// Opening a project installs a new media pool and lets the old one go, so the handle a cached
