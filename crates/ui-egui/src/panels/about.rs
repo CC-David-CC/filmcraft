@@ -73,7 +73,16 @@ static NO_CREDITS: LazyLock<Credits> = LazyLock::new(Credits::default);
 /// Draws the dialog while it is open; true while it stays open (OK, Enter, Escape and the close
 /// box close it).
 pub(crate) fn show(app: &mut FilmcraftApp, ui: &mut egui::Ui) -> bool {
-    let info = info();
+    let hosted = app.hooks.account_project.is_some();
+    let info = if hosted {
+        AboutInfo::new(
+            crate::os_window::name(),
+            tl!("A clean-room, pure-Rust non-linear video editor. Part of the ArtCraft family.").to_owned(),
+            crate::os_window::display_version(),
+        )
+    } else {
+        info()
+    };
     let credits = if app.holds.credits_empty { &*NO_CREDITS } else { credits() };
     let mut open = true;
     let out = AboutDialog::new(&info, credits)
@@ -81,7 +90,7 @@ pub(crate) fn show(app: &mut FilmcraftApp, ui: &mut egui::Ui) -> bool {
         .layout(AboutLayout::Column)
         .column(AboutColumn::Start)
         // the dialog opens a link itself (`Cx::open_url`'s route), as production's About did
-        .open_links(true)
+        .open_links(!hosted)
         .opened(Bind::bound(&mut open))
         .show(ui);
     open && out.closed.is_none()

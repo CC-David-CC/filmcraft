@@ -54,6 +54,19 @@ fn dialog_looks(ctx: &egui::Context) {
 /// Show the windows that need the shell body UI.
 pub(crate) fn windows(app: &mut FilmcraftApp, ui: &mut egui::Ui) {
     let open = match app.dialog {
+        Some(Dialog::WorkspaceHelp) => {
+            let mut visible = true;
+            egui::Window::new("FilmCraft Help").open(&mut visible).collapsible(false).show(ui.ctx(), |ui| {
+                ui.set_max_width(440.0);
+                ui.heading("Edit a sequence");
+                ui.label("Import a video or image into the Project panel. Select the clip and choose New Sequence From Clip. Press Space in the timeline to play or pause.");
+                ui.heading("Save and reopen");
+                ui.label("Use Save to My files to store the project. Open the saved project from Files to continue editing.");
+                ui.heading("Settings");
+                ui.label("Use Edit > Preferences to adjust the workspace, playback and timeline. Choose OK to apply your changes.");
+          });
+            Some(visible && !ui.input(|i| i.key_pressed(egui::Key::Escape)))
+        }
         Some(Dialog::About) => Some(super::about::show(app, ui)),
         Some(Dialog::Preferences) => Some(super::settings::show(app, ui)),
         _ => None,

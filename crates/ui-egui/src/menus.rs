@@ -699,6 +699,13 @@ fn route_command(
         return crate::panels::export_mode::preview_command(app, command, &params);
     }
     if let Some(handler) = app.hooks.account_project.as_mut() {
+        if crate::links::standalone_command(id) {
+            return Err("This command belongs to the standalone editor.".into());
+        }
+        if id == "help.filmcraftHelp" {
+            app.dialog = Some(crate::Dialog::WorkspaceHelp);
+            return Ok(Value::Null);
+        }
         use crate::AccountProjectRequest as Request;
         let request = match id {
             "file.newProject" => Some(Request::New(params.clone())),

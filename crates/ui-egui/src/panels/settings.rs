@@ -1076,6 +1076,7 @@ const PREFERENCES_SHADE: u8 = 100;
 
 /// Draw the window; returns whether it stays open.
 pub fn show(app: &mut FilmcraftApp, ui: &mut Ui) -> bool {
+    let standalone = app.hooks.account_project.is_none();
     let Some(mut draft) = app.ui.settings.take() else { return false };
     let mut state = std::mem::take(&mut draft.window);
     state.selected = draft.page.clone();
@@ -1091,12 +1092,9 @@ pub fn show(app: &mut FilmcraftApp, ui: &mut Ui) -> bool {
             overrides.values.set(craft::ui::style::ModalBackdrop::Shade(PREFERENCES_SHADE));
         },
         |ui| {
-            PreferencesWindow::new(Bind::bound(&mut state))
-                .layout(PreferencesLayout::ClassicFooter)
-                .embedded()
-                .help(help_url())
-                .automation_key("settings")
-                .show(ui, &mut model)
+            let window = PreferencesWindow::new(Bind::bound(&mut state)).layout(PreferencesLayout::ClassicFooter).embedded();
+            let window = if standalone { window.help(help_url()) } else { window };
+            window.automation_key("settings").show(ui, &mut model)
         },
     );
     let (closed, page, pick) = (output.closed.is_some(), output.page, output.pick_color);

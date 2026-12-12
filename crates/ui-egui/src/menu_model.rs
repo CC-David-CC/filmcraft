@@ -136,6 +136,9 @@ fn rows(app: &FilmcraftApp) -> Vec<Row> {
     let workspaces = crate::panels::workspaces::workspace_rows(app);
     let actions = rows.iter().position(|r| r.path == ["Window", "Workspaces"]).unwrap_or(rows.len());
     rows.splice(actions..actions, workspaces);
+    if app.hooks.account_project.is_some() {
+        rows.retain(|row| !crate::links::standalone_command(&row.command.id));
+    }
     rows
 }
 

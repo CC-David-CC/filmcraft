@@ -284,6 +284,9 @@ pub async fn start(canvas_id: String) -> Result<(), JsValue> {
                     port.wake_on(cc.egui_ctx.clone());
                     let account = account::AccountView::new(port);
                     app.hooks.account_project = Some(account.project_service());
+                    let mut commands = filmcraft_ui_egui::menus::external_commands();
+                    commands.retain(|command| !filmcraft_ui_egui::links::standalone_command(&command.id));
+                    app.session.shortcuts.register_external(commands);
                     account
                 });
                 if account.is_none() {

@@ -117,6 +117,7 @@ pub(crate) use native_dialogs::EXPORT_SAVE_DIALOGS;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Dialog {
     About,
+    WorkspaceHelp,
     NewSequence,
     /// Settings (Preferences window; page in `UiState::settings`).
     Preferences,
