@@ -31,6 +31,13 @@ fn command(app: &mut FilmcraftApp, ui: &mut Ui, id: &str, label: &str) {
 }
 
 pub(crate) fn header(app: &mut FilmcraftApp, ui: &mut Ui, rect: Rect) {
+    // AppShell probes the title region several times before presenting it.
+    // Reserve space during those probes and register each interactive button once.
+    ui.set_min_size(vec2(rect.width().min(274.0), 38.0));
+    if craft::ui::runtime::measure::active(ui.ctx()) {
+        return;
+    }
+    let rect = Rect::from_min_size(rect.min, vec2(rect.width(), 38.0));
     ui.painter().rect_filled(rect, 0.0, ui.visuals().panel_fill);
     let mut row = bar(ui, rect.shrink2(vec2(5.0, 1.0)), "compact-header");
     row.menu_button(tl!("Menu"), |ui| {
@@ -52,6 +59,9 @@ pub(crate) fn header(app: &mut FilmcraftApp, ui: &mut Ui, rect: Rect) {
 }
 
 pub(crate) fn edit(app: &mut FilmcraftApp, ui: &mut Ui, body: Rect) {
+    if craft::ui::runtime::measure::active(ui.ctx()) {
+        return;
+    }
     let tab = egui::Id::unique("compact-edit-panel");
     let mut panel = ui.ctx().data(|d| d.get_temp::<PanelKind>(tab)).unwrap_or(PanelKind::Project);
     if app.ui.focused != PanelKind::Timeline {
