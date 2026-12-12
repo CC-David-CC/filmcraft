@@ -41,7 +41,6 @@ pub(crate) fn header(app: &mut FilmcraftApp, ui: &mut Ui, rect: Rect) {
             }
         }
         ui.separator();
-        use craft::ui::contract::Show as _;
         craft::menu::MenuBarUi::new(&app.menu_bar).show(ui);
     });
     command(app, &mut row, "file.save", tl!("Save"));

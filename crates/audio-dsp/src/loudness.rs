@@ -114,7 +114,7 @@ impl Histogram {
             e += self.energy[i];
             n += self.count[i];
         }
-        (n > 0).then(|| (e / n as f64, n))
+        if n > 0 { Some((e / n as f64, n)) } else { None }
     }
     /// Relative-gate start bin for a gate of `rel` LU below the absolute-gated mean.
     fn relative_gate_bin(&self, rel: f64) -> Option<usize> {
