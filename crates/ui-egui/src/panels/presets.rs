@@ -128,7 +128,7 @@ pub fn run(app: &mut FilmcraftApp, ctx: &egui::Context, cmd: &str, name: &str) {
                         Err(e) => errors.push(e.to_string()),
                     }
                 }
-                if imported > 0 && !app.ui.expanded_fx.contains(&"Presets".to_string()) {
+                if imported > 0 && !app.ui.expanded_fx.contains("Presets") {
                     app.ui.expanded_fx.push("Presets".to_string());
                 }
                 app.ui.status = if let Some(e) = errors.first() {

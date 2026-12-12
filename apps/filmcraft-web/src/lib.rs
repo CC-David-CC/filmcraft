@@ -147,7 +147,6 @@ impl eframe::App for WebApp {
         if self.account.is_none() {
             self.autosave.tick(&self.app.session, ctx);
         }
-        self.app.finish_ime_reset_logic(ctx);
         filmcraft_ui_egui::framework::close_path(ctx, &mut self.app);
         if let Some(account) = &mut self.account
             && let Err(error) = account.publish_state(&self.app)

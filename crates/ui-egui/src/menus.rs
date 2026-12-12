@@ -680,10 +680,28 @@ fn route(
     }
     let result = route_command(app, ctx, id, params, pasted);
     // Closing the project shows Home with no project open; a save prompt does the same once it is answered.
-    if matches!(id, "file.closeProject" | "file.closeAllProjects") && result.as_ref().is_ok_and(|reply| reply.get("dialog").is_none()) {
+    if app.hooks.account_project.is_none()
+        && matches!(id, "file.closeProject" | "file.closeAllProjects")
+        && result.as_ref().is_ok_and(|reply| reply.get("dialog").is_none())
+    {
         app.show_home_without_project();
     }
     result
+}
+
+fn account_request(id: &str, params: &Value) -> Option<crate::AccountProjectRequest> {
+    use crate::AccountProjectRequest as Request;
+    match id {
+        "file.newProject" => Some(Request::New(params.clone())),
+        "file.openDemoProject" => Some(Request::New(json!({"demo":true}))),
+        "file.open" => Some(Request::Open(params.get("path").and_then(Value::as_str).map(str::to_string))),
+        "file.save" | "file.saveAll" => Some(Request::Save),
+        "file.saveAs" => Some(Request::SaveAs),
+        "file.saveCopy" => Some(Request::SaveCopy),
+        "file.revert" => Some(Request::Revert),
+        "file.closeProject" | "file.closeAllProjects" | "app.quit" => Some(Request::Close),
+        _ => None,
+    }
 }
 
 fn route_command(
@@ -706,18 +724,7 @@ fn route_command(
             app.dialog = Some(crate::Dialog::WorkspaceHelp);
             return Ok(Value::Null);
         }
-        use crate::AccountProjectRequest as Request;
-        let request = match id {
-            "file.newProject" => Some(Request::New(params.clone())),
-            "file.openDemoProject" => Some(Request::New(json!({"demo":true}))),
-            "file.open" => Some(Request::Open(params.get("path").and_then(Value::as_str).map(str::to_string))),
-            "file.save" | "file.saveAll" => Some(Request::Save),
-            "file.saveAs" => Some(Request::SaveAs),
-            "file.saveCopy" => Some(Request::SaveCopy),
-            "file.revert" => Some(Request::Revert),
-            "file.closeProject" | "file.closeAllProjects" | "app.quit" => Some(Request::Close),
-            _ => None,
-        };
+        let request = account_request(id, &params);
         if let Some(request) = request {
             let result = handler(request);
             if let Err(error) = &result {

@@ -110,7 +110,7 @@ pub(crate) fn edit(app: &mut FilmcraftApp, ui: &mut Ui, body: Rect) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use egui::{Context, Pos2, RawInput};
+    use egui::{Context, Pos2};
 
     #[test]
     fn phone_timeline_room_for_media_trim_without_changing_desktop_dock() {
@@ -121,13 +121,13 @@ mod tests {
 
         app.session.execute("file.newSequence", serde_json::json!({"name":"Cut"})).expect("new sequence");
         let dock = serde_json::to_value(&app.ui.dock).expect("original dock");
-        ctx.run_ui(RawInput { screen_rect: Some(rect), ..Default::default() }, |ui| {
-            let top = Rect::from_min_size(rect.min, vec2(rect.width(), 40.0));
-            header(&mut app, ui, top);
-            edit(&mut app, ui, Rect::from_min_max(top.left_bottom(), rect.max));
-        })
-        .textures_delta
-        .clear();
+        app.ui.mode = Mode::Edit;
+        let mut h = egui_kittest::Harness::builder().with_size(rect.size()).build_eframe(move |cc| {
+            crate::framework::install_headless(&cc.egui_ctx);
+            app
+        });
+        h.run_steps(4);
+        let app = h.state();
         assert!(app.tl.axis.is_some());
         assert!(!app.tl.rows.is_empty());
         for row in &app.tl.rows {
