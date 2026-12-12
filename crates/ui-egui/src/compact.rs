@@ -119,8 +119,8 @@ pub(crate) fn edit(app: &mut FilmcraftApp, ui: &mut Ui, body: Rect) {
             egui::ScrollArea::horizontal()
                 .id_salt("timeline-headers")
                 .auto_shrink([false, false])
-                .scroll_source(egui::scroll_area::ScrollSource { drag: false, ..Default::default() })
-                .horizontal_scroll_offset(extra)
+                .scroll_source(egui::scroll_area::ScrollSource::SCROLL_BAR)
+                .stick_to_right(true)
                 .show(&mut child, |ui| {
                     let area = Rect::from_min_size(ui.next_widget_position(), vec2(rect.width() + extra, ui.available_height()));
                     ui.set_min_size(area.size());
